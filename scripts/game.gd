@@ -32,9 +32,13 @@ var is_swiping := false
 var rng := RandomNumberGenerator.new()
 var shot_power := 0.0
 var last_goal := false
+var ball_trail: Array[Vector2] = []
 
 func _ready() -> void:
 	rng.randomize()
+	var save_data := ConfigFile.new()
+	if save_data.load("user://penalty_strike.cfg") == OK:
+		best_score = int(save_data.get_value("stats", "best_score", 0))
 	queue_redraw()
 
 func _process(delta: float) -> void:
@@ -44,6 +48,9 @@ func _process(delta: float) -> void:
 		var one_minus := 1.0 - t
 		ball_position = one_minus * one_minus * ball_start + 2.0 * one_minus * t * ball_control + t * t * ball_end
 		ball_radius = lerpf(27.0, 9.0, t)
+		ball_trail.append(ball_position)
+		if ball_trail.size() > 8:
+			ball_trail.pop_front()
 		keeper_dive = move_toward(keeper_dive, 1.0, delta * 3.8)
 		keeper_x = lerpf(360.0, keeper_target_x, minf(t * 1.8, 1.0))
 		if t >= 1.0:
@@ -121,6 +128,7 @@ func _take_shot() -> void:
 	ball_control = Vector2(360.0 + horizontal * 115.0, 690.0 - shot_power * 115.0)
 	ball_position = ball_start
 	ball_radius = 27.0
+	ball_trail.clear()
 	flight_time = 0.0
 	flight_duration = lerpf(0.86, 0.58, shot_power)
 	keeper_target_x = clampf(target_x + rng.randf_range(-115.0, 115.0), 175.0, 545.0)
@@ -146,6 +154,9 @@ func _finish_shot() -> void:
 		last_goal = false
 	shots_taken += 1
 	best_score = maxi(best_score, goals)
+	var save_data := ConfigFile.new()
+	save_data.set_value("stats", "best_score", best_score)
+	save_data.save("user://penalty_strike.cfg")
 	state = "result"
 	result_timer = 0.0
 
@@ -170,6 +181,8 @@ func _draw() -> void:
 		_draw_scoreboard()
 		_draw_goal()
 		_draw_keeper()
+		_draw_striker()
+		_draw_ball_trail()
 		_draw_ball()
 		if state == "playing":
 			_draw_shot_hint()
@@ -238,7 +251,8 @@ func _draw_scoreboard() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(55, 101), "YOU", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#9eb8ab"))
 	draw_string(ThemeDB.fallback_font, Vector2(360, 100), str(goals) + "  -  " + str(saves), HORIZONTAL_ALIGNMENT_CENTER, -1, 34, Color.WHITE)
 	draw_string(ThemeDB.fallback_font, Vector2(665, 62), "SHOT", HORIZONTAL_ALIGNMENT_RIGHT, -1, 16, Color("#9eb8ab"))
-	draw_string(ThemeDB.fallback_font, Vector2(665, 101), str(mini(shots_taken + (1 if state == "playing" else 0), 5)) + "/5", HORIZONTAL_ALIGNMENT_RIGHT, -1, 22, Color.WHITE)
+	var displayed_shot := shots_taken + 1 if state == "playing" or state == "flight" else shots_taken
+	draw_string(ThemeDB.fallback_font, Vector2(665, 101), str(mini(displayed_shot, 5)) + "/5", HORIZONTAL_ALIGNMENT_RIGHT, -1, 22, Color.WHITE)
 	for i in range(5):
 		var c := Color("#e7c45a") if i < goals else Color("#6e8278")
 		draw_circle(Vector2(286 + i * 37, 138), 7, c)
@@ -299,6 +313,22 @@ func _draw_ball() -> void:
 		var p := ball_position + Vector2(cos(a), sin(a)) * r * 1.85
 		draw_circle(p, ball_radius * 0.105, Color("#202a2d"))
 	draw_circle(ball_position + Vector2(-ball_radius * 0.28, -ball_radius * 0.30), ball_radius * 0.16, Color(1, 1, 1, 0.72))
+
+func _draw_striker() -> void:
+	# A cropped player silhouette frames the ball from the shooter's viewpoint.
+	draw_ellipse(Vector2(360, 1270), Vector2(125, 22), Color(0.015, 0.04, 0.025, 0.32))
+	draw_polygon(PackedVector2Array([Vector2(270, 1240), Vector2(450, 1240), Vector2(475, 1280), Vector2(245, 1280)]), PackedColorArray([Color("#172631"), Color("#172631"), Color("#101b24"), Color("#101b24")]))
+	draw_line(Vector2(315, 1242), Vector2(337, 1134), Color("#d9d9d0"), 23.0, true)
+	draw_line(Vector2(405, 1242), Vector2(388, 1134), Color("#d9d9d0"), 23.0, true)
+	draw_line(Vector2(337, 1134), Vector2(322, 1126), Color("#202b31"), 17.0, true)
+	draw_line(Vector2(388, 1134), Vector2(405, 1126), Color("#202b31"), 17.0, true)
+	draw_line(Vector2(316, 1240), Vector2(310, 1278), Color("#1c2931"), 20.0, true)
+	draw_line(Vector2(406, 1240), Vector2(412, 1278), Color("#1c2931"), 20.0, true)
+
+func _draw_ball_trail() -> void:
+	for i in range(ball_trail.size()):
+		var strength := float(i + 1) / float(ball_trail.size() + 1)
+		draw_circle(ball_trail[i], lerpf(3.0, 8.0, strength), Color(1.0, 0.96, 0.78, strength * 0.22))
 
 func _draw_shot_hint() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(360, 1170), "SWIPE FROM THE BALL TOWARD YOUR TARGET", HORIZONTAL_ALIGNMENT_CENTER, -1, 16, Color("#e5f0e5"))
