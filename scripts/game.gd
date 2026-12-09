@@ -115,11 +115,11 @@ func _start_game() -> void:
 
 func _take_shot() -> void:
 	var drag := swipe_current - swipe_origin
-	if drag.length() < 35.0:
+	if drag.length() < 35.0 or drag.y > -25.0:
 		return
 	shot_power = clampf(drag.length() / 560.0, 0.25, 1.0)
 	var horizontal := clampf(drag.x / 260.0, -1.0, 1.0)
-	var vertical := clampf(absf(drag.y) / 500.0, 0.0, 1.0)
+	var vertical := clampf(-drag.y / 500.0, 0.0, 1.0)
 	var target_x := clampf(360.0 + horizontal * 245.0, GOAL_LEFT + 18.0, GOAL_RIGHT - 18.0)
 	var target_y := lerpf(470.0, 320.0, maxf(vertical, shot_power * 0.45))
 	# A short swipe still travels toward the goal; horizontal movement controls placement.
